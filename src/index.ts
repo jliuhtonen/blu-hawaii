@@ -23,6 +23,13 @@ const parseMode = (cmdArgs: string[]): Mode => {
 }
 
 const doLogin = async (): Promise<boolean> => {
+  const { lastFm: lastFmConfig } = config.scrobble
+  if (!lastFmConfig) {
+    console.error(
+      "login is only needed for Last.fm. ListenBrainz uses LISTENBRAINZ_TOKEN.",
+    )
+    return false
+  }
   const logger = pino(
     {
       level: config.log.level,
@@ -30,7 +37,7 @@ const doLogin = async (): Promise<boolean> => {
     },
     pino.destination(0),
   )
-  const lastFm = createLastFmApi({ ...config.lastFm, logger })
+  const lastFm = createLastFmApi({ ...lastFmConfig, logger })
   return await login(config.session.filePath, lastFm)
 }
 

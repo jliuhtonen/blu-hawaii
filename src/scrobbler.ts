@@ -13,20 +13,20 @@ import type {
 } from "./submitTrack.ts"
 import { scrobbleTrack, updateNowPlaying } from "./submitTrack.ts"
 import type { Configuration } from "./configuration.ts"
-import type { LastFmApi } from "./lastFm.ts"
+import type { ScrobbleClient } from "./scrobbleClient.ts"
 import { discoverPlayersObservable } from "./bluOs/serviceDiscovery.ts"
 import type { Player } from "./bluOs/serviceDiscovery.ts"
 
-export interface ScrobblerDeps {
+export interface ScrobblerDeps<N, S> {
   config: Configuration
   logger: Logger
-  lastFm: LastFmApi
-  sessionToken: string
+  clients: ScrobbleClient<N, S>[]
 }
 
-export interface ScrobblerOutput {
-  updatedNowPlayingTrack: Observable<UpdateNowPlayingResult>
-  scrobbledTrack: Observable<SubmitScrobbleResult>
+export interface ScrobblerOutput<N, S> {
+  service: string
+  updatedNowPlayingTrack: Observable<UpdateNowPlayingResult<N>>
+  scrobbledTrack: Observable<SubmitScrobbleResult<S>>
 }
 
 interface LogicalUnitState {
@@ -78,12 +78,11 @@ const updatePlayerState = (
     : { ...previousState!, currentTrack: playingTrack }
 }
 
-export const createScrobbler = async ({
+export const createScrobbler = async <N, S>({
   config,
   logger,
-  lastFm,
-  sessionToken,
-}: ScrobblerDeps): Promise<ScrobblerOutput> => {
+  clients,
+}: ScrobblerDeps<N, S>): Promise<ScrobblerOutput<N, S>[]> => {
   const playersObservable = config.players
     ? of(config.players)
     : config.bluOs
@@ -121,18 +120,16 @@ export const createScrobbler = async ({
       share(),
     )
 
-  return {
-    updatedNowPlayingTrack: updateNowPlaying(
-      logger,
-      lastFm,
-      sessionToken,
-      logicalUnitTracks,
-    ),
-    scrobbledTrack: scrobbleTrack(
-      logger,
-      lastFm,
-      sessionToken,
-      logicalUnitTracks,
-    ),
-  }
+  return clients.map((client) => {
+    const serviceLogger = logger.child({ service: client.name })
+    return {
+      service: client.name,
+      updatedNowPlayingTrack: updateNowPlaying(
+        serviceLogger,
+        client,
+        logicalUnitTracks,
+      ),
+      scrobbledTrack: scrobbleTrack(serviceLogger, client, logicalUnitTracks),
+    }
+  })
 }

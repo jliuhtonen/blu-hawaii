@@ -4,7 +4,7 @@ import path from "node:path"
 import { createScrobbler } from "../src/scrobbler.ts"
 import type { Configuration } from "../src/configuration.ts"
 import { pino } from "pino"
-import { createLastFmApi } from "../src/lastFm.ts"
+import { createLastFmApi, createLastFmScrobbleClient } from "../src/lastFm.ts"
 import { assertObservableResults } from "./util/rxUtil.ts"
 import {
   trackPandoraRadioResponse,
@@ -13,7 +13,7 @@ import {
   spotifySingleResponse,
 } from "./util/bluOsUtil.ts"
 
-const createTestScrobbler = () => {
+const createTestScrobbler = async () => {
   const config: Configuration = {
     log: {
       level: "debug",
@@ -21,10 +21,7 @@ const createTestScrobbler = () => {
         type: "stdout",
       },
     },
-    lastFm: {
-      apiKey: "api-key",
-      apiSecret: "api-secret",
-    },
+    scrobble: { lastFm: { apiKey: "api-key", apiSecret: "api-secret" } },
     session: {
       filePath: path.join(
         import.meta.dirname,
@@ -42,12 +39,21 @@ const createTestScrobbler = () => {
     // handles alive longer than expected on newer Node versions.
     level: "fatal",
   })
-  return createScrobbler({
+  const [output] = await createScrobbler({
     config,
     logger,
-    lastFm: createLastFmApi({ ...config.lastFm, logger }),
-    sessionToken: "SESSIONTOKEN",
+    clients: [
+      createLastFmScrobbleClient(
+        createLastFmApi({
+          apiKey: "api-key",
+          apiSecret: "api-secret",
+          logger,
+        }),
+        "SESSIONTOKEN",
+      ),
+    ],
   })
+  return output!
 }
 
 describe("Scrobbler", () => {

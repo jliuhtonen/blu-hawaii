@@ -13,7 +13,7 @@
     "blu-hawaii": "./dist/index.js"
   },
   "version": "2.2.5",
-  "description": "Scrobble music played on BluOS players to Last.fm",
+  "description": "Scrobble music played on BluOS players to Last.fm or ListenBrainz",
   "engines": {
     "node": ">= 26"
   },
