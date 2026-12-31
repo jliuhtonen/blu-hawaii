@@ -1,8 +1,40 @@
 import pino from "pino"
+import type { Logger } from "pino"
 import type { Configuration } from "./configuration.ts"
-import { createLastFmApi } from "./lastFm.ts"
+import { createLastFmApi, createLastFmScrobbleClient } from "./lastFm.ts"
+import { createListenBrainzClient } from "./listenBrainz.ts"
+import type { ScrobbleClient } from "./scrobbleClient.ts"
 import { createScrobbler } from "./scrobbler.ts"
 import { loadSessionToken } from "./session.ts"
+import type { MaybeUnknown } from "./util.ts"
+
+export const createScrobbleClient = async (
+  config: Configuration,
+  logger: Logger,
+): Promise<ScrobbleClient<MaybeUnknown<unknown>, MaybeUnknown<unknown>>> => {
+  if (config.scrobble.service === "listenbrainz") {
+    return createListenBrainzClient({
+      url: config.scrobble.url,
+      token: config.scrobble.token,
+      logger: logger.child({ component: "listenBrainz" }),
+    })
+  }
+
+  const lastFm = createLastFmApi({
+    apiKey: config.scrobble.apiKey,
+    apiSecret: config.scrobble.apiSecret,
+    logger: logger.child({ component: "lastFm" }),
+  })
+  const sessionToken = await loadSessionToken(config.session.filePath)
+
+  if (!sessionToken) {
+    const errorMsg = "Unable to obtain session!"
+    logger.error({ error: errorMsg })
+    throw new Error(errorMsg)
+  }
+
+  return createLastFmScrobbleClient(lastFm, sessionToken)
+}
 
 export const createApp = async (config: Configuration) => {
   const logger = pino(
@@ -17,25 +49,10 @@ export const createApp = async (config: Configuration) => {
     ),
   )
 
-  const lastFmConfig = {
-    ...config.lastFm,
-    logger: logger.child({ component: "lastFm" }),
-  }
-
-  const lastFm = createLastFmApi(lastFmConfig)
-  const sessionToken = await loadSessionToken(config.session.filePath)
-
-  if (!sessionToken) {
-    const errorMsg = "Unable to obtain session!"
-    logger.error({ error: errorMsg })
-    throw new Error(errorMsg)
-  }
-
   const { updatedNowPlayingTrack, scrobbledTrack } = await createScrobbler({
     config,
     logger,
-    lastFm,
-    sessionToken,
+    client: await createScrobbleClient(config, logger),
   })
 
   const subscriptions = updatedNowPlayingTrack.subscribe((response) => {

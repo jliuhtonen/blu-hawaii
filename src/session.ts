@@ -2,11 +2,13 @@ import * as fs from "node:fs/promises"
 import type { LastFmApi } from "./lastFm.ts"
 import * as readline from "node:readline"
 
-const rl = readline.createInterface(process.stdin, process.stdout)
-
 const question = (text: string): Promise<string> => {
+  const rl = readline.createInterface(process.stdin, process.stdout)
   return new Promise((res) => {
-    rl.question(text, res)
+    rl.question(text, (answer) => {
+      rl.close()
+      res(answer)
+    })
   })
 }
 

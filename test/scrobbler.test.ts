@@ -4,7 +4,7 @@ import path from "node:path"
 import { createScrobbler } from "../src/scrobbler.ts"
 import type { Configuration } from "../src/configuration.ts"
 import { pino } from "pino"
-import { createLastFmApi } from "../src/lastFm.ts"
+import { createLastFmApi, createLastFmScrobbleClient } from "../src/lastFm.ts"
 import { assertObservableResults } from "./util/rxUtil.ts"
 import {
   trackPandoraRadioResponse,
@@ -21,7 +21,8 @@ const createTestScrobbler = () => {
         type: "stdout",
       },
     },
-    lastFm: {
+    scrobble: {
+      service: "lastfm",
       apiKey: "api-key",
       apiSecret: "api-secret",
     },
@@ -45,8 +46,14 @@ const createTestScrobbler = () => {
   return createScrobbler({
     config,
     logger,
-    lastFm: createLastFmApi({ ...config.lastFm, logger }),
-    sessionToken: "SESSIONTOKEN",
+    client: createLastFmScrobbleClient(
+      createLastFmApi({
+        apiKey: "api-key",
+        apiSecret: "api-secret",
+        logger,
+      }),
+      "SESSIONTOKEN",
+    ),
   })
 }
 

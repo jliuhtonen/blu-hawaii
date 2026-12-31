@@ -18,12 +18,7 @@ import {
   isSameTrack,
   isTrackPlaying,
 } from "./bluOs/player.ts"
-import type {
-  LastFmApi,
-  NowPlayingResponse,
-  ScrobblesResponse,
-} from "./lastFm.ts"
-import type { MaybeUnknown } from "./util.ts"
+import type { ScrobbleClient } from "./scrobbleClient.ts"
 import type { Logger } from "pino"
 
 const scrobbleThreshold = 0.5
@@ -32,10 +27,8 @@ type SubmitResult<A> =
   | { type: "success"; result: A }
   | { type: "error"; error: Error; message: string }
 
-export type UpdateNowPlayingResult = SubmitResult<
-  MaybeUnknown<NowPlayingResponse>
->
-export type SubmitScrobbleResult = SubmitResult<MaybeUnknown<ScrobblesResponse>>
+export type UpdateNowPlayingResult<N> = SubmitResult<N>
+export type SubmitScrobbleResult<S> = SubmitResult<S>
 
 export interface TrackWithContext {
   track: PlayingTrack
@@ -66,30 +59,32 @@ const createSubmitStream = <T>(
   )
 }
 
-export const updateNowPlaying = (
+export const updateNowPlaying = <N>(
   logger: Logger,
-  lastFm: LastFmApi,
-  sessionToken: string,
+  client: ScrobbleClient<N, unknown>,
   playingTrack: Observable<TrackWithContext>,
-): Observable<UpdateNowPlayingResult> => {
+): Observable<UpdateNowPlayingResult<N>> => {
   return createSubmitStream(
     playingTrack,
     shouldUpdateNowPlaying,
     ({ track, logicalUnitId, groupName }) =>
       from(
-        lastFm.nowPlaying(sessionToken, {
+        client.nowPlaying({
           artist: track.artist,
           album: track.album,
           track: track.title,
         }),
       ).pipe(
-        map((result): UpdateNowPlayingResult => ({ type: "success", result })),
+        map((result): UpdateNowPlayingResult<N> => ({
+          type: "success",
+          result,
+        })),
         tap(() => {
           logger.info(
             `✓ Updated now playing for ${groupName ? `group "${groupName}"` : `logical unit ${logicalUnitId}`}: ${track.artist} - ${track.title}`,
           )
         }),
-        catchError((e): Observable<UpdateNowPlayingResult> => {
+        catchError((e): Observable<UpdateNowPlayingResult<N>> => {
           const errorMsg = `Unable to update now playing track for ${groupName ? `group "${groupName}"` : `logical unit ${logicalUnitId}`}`
           return of({
             type: "error",
@@ -101,19 +96,18 @@ export const updateNowPlaying = (
   )
 }
 
-export const scrobbleTrack = (
+export const scrobbleTrack = <S>(
   logger: Logger,
-  lastFm: LastFmApi,
-  sessionToken: string,
+  client: ScrobbleClient<unknown, S>,
   playingTrack: Observable<TrackWithContext>,
-): Observable<SubmitScrobbleResult> => {
+): Observable<SubmitScrobbleResult<S>> => {
   return createSubmitStream(
     playingTrack,
     shouldScrobble,
     ({ track, logicalUnitId, groupName }) =>
       defer(() =>
         from(
-          lastFm.scrobbleTrack(sessionToken, {
+          client.scrobble({
             artist: track.artist,
             album: track.album,
             track: track.title,
@@ -122,13 +116,13 @@ export const scrobbleTrack = (
           }),
         ).pipe(retry({ delay: 20000, count: 5 })),
       ).pipe(
-        map((result): SubmitScrobbleResult => ({ type: "success", result })),
+        map((result): SubmitScrobbleResult<S> => ({ type: "success", result })),
         tap(() => {
           logger.info(
             `♪ Scrobbled track for ${groupName ? `group "${groupName}"` : `logical unit ${logicalUnitId}`}: ${track.artist} - ${track.title} (${track.secs}s)`,
           )
         }),
-        catchError((e): Observable<SubmitScrobbleResult> => {
+        catchError((e): Observable<SubmitScrobbleResult<S>> => {
           const errorMsg = `Unable to scrobble track for ${groupName ? `group "${groupName}"` : `logical unit ${logicalUnitId}`}`
           return of({
             type: "error",

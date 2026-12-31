@@ -5,6 +5,11 @@ import crypto from "node:crypto"
 import type { Logger } from "pino"
 import { z } from "zod"
 import type { MaybeUnknown } from "./util.ts"
+import type {
+  NowPlayingTrack,
+  ScrobbleClient,
+  ScrobbleTrack,
+} from "./scrobbleClient.ts"
 import { asUrlEncodedFormData, knownValue, unknownValue } from "./util.ts"
 
 const baseUrl = "https://ws.audioscrobbler.com/2.0"
@@ -76,20 +81,6 @@ export interface LastFmConfig {
   logger: Logger
 }
 
-export interface LastFmTrack {
-  artist: string
-  track: string
-  timestamp: number
-  album?: string
-  duration?: number
-}
-
-export interface NowPlayingTrack {
-  artist: string
-  track: string
-  album?: string
-}
-
 const getAuthToken = async (apiKey: string): Promise<string> => {
   const searchParams = {
     method: "auth.gettoken",
@@ -155,7 +146,7 @@ const createApproveApiClientUrl = (
 const scrobbleTrack = async (
   config: LastFmConfig,
   sessionKey: string,
-  track: LastFmTrack,
+  track: ScrobbleTrack,
 ): Promise<MaybeUnknown<ScrobblesResponse>> => {
   config.logger.debug({ msg: "Scrobbling track", track })
   const callParams = {
@@ -229,10 +220,21 @@ export const createLastFmApi = (config: LastFmConfig) => ({
   getSession: (authToken: string) => getSession(config, authToken),
   createApproveApiClientUrl: (authToken: string) =>
     createApproveApiClientUrl(config.apiKey, authToken),
-  scrobbleTrack: (sessionKey: string, track: LastFmTrack) =>
+  scrobbleTrack: (sessionKey: string, track: ScrobbleTrack) =>
     scrobbleTrack(config, sessionKey, track),
   nowPlaying: (sessionKey: string, track: NowPlayingTrack) =>
     nowPlaying(config, sessionKey, track),
 })
 
 export type LastFmApi = ReturnType<typeof createLastFmApi>
+
+export const createLastFmScrobbleClient = (
+  api: LastFmApi,
+  sessionKey: string,
+): ScrobbleClient<
+  MaybeUnknown<NowPlayingResponse>,
+  MaybeUnknown<ScrobblesResponse>
+> => ({
+  nowPlaying: (track) => api.nowPlaying(sessionKey, track),
+  scrobble: (track) => api.scrobbleTrack(sessionKey, track),
+})

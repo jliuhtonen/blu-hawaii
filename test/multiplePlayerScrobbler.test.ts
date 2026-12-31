@@ -6,7 +6,7 @@ import { assertObservableResults } from "./util/rxUtil.ts"
 import { trackStreamingResponse } from "./util/bluOsUtil.ts"
 import type { Player } from "../src/bluOs/serviceDiscovery.ts"
 import { createScrobbler } from "../src/scrobbler.ts"
-import { createLastFmApi } from "../src/lastFm.ts"
+import { createLastFmApi, createLastFmScrobbleClient } from "../src/lastFm.ts"
 import type { Configuration } from "../src/configuration.ts"
 import assert from "node:assert"
 
@@ -216,7 +216,11 @@ describe("Multiple Player Scrobbler", () => {
 
     const config: Configuration = {
       log: { level: "debug", destination: { type: "stdout" } },
-      lastFm: { apiKey: "api-key", apiSecret: "api-secret" },
+      scrobble: {
+        service: "lastfm",
+        apiKey: "api-key",
+        apiSecret: "api-secret",
+      },
       session: {
         filePath: path.join(
           import.meta.dirname,
@@ -231,8 +235,14 @@ describe("Multiple Player Scrobbler", () => {
     const { updatedNowPlayingTrack, scrobbledTrack } = await createScrobbler({
       config,
       logger,
-      lastFm: createLastFmApi({ ...config.lastFm, logger }),
-      sessionToken: "SESSIONTOKEN",
+      client: createLastFmScrobbleClient(
+        createLastFmApi({
+          apiKey: "api-key",
+          apiSecret: "api-secret",
+          logger,
+        }),
+        "SESSIONTOKEN",
+      ),
     })
 
     await Promise.all([
