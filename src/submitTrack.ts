@@ -110,18 +110,18 @@ export const scrobbleTrack = (
   return createSubmitStream(
     playingTrack,
     shouldScrobble,
-    ({ track, logicalUnitId, groupName }) =>
-      defer(() =>
-        from(
-          lastFm.scrobbleTrack(sessionToken, {
-            artist: track.artist,
-            album: track.album,
-            track: track.title,
-            ...(!!track.totalLength && { duration: track.totalLength }),
-            timestamp: Math.floor(Date.now() / 1000),
-          }),
-        ).pipe(retry({ delay: 20000, count: 5 })),
-      ).pipe(
+    ({ track, logicalUnitId, groupName }) => {
+      // Built once, so that every attempt carries the same timestamp
+      const submission = {
+        artist: track.artist,
+        album: track.album,
+        track: track.title,
+        ...(!!track.totalLength && { duration: track.totalLength }),
+        timestamp: Math.floor(Date.now() / 1000),
+      }
+      // retry resubscribes to defer, which makes a new request for each attempt
+      return defer(() => lastFm.scrobbleTrack(sessionToken, submission)).pipe(
+        retry({ delay: 20000, count: 5 }),
         map((result): SubmitScrobbleResult => ({ type: "success", result })),
         tap(() => {
           logger.info(
@@ -136,6 +136,7 @@ export const scrobbleTrack = (
             message: errorMsg,
           })
         }),
-      ),
+      )
+    },
   )
 }
