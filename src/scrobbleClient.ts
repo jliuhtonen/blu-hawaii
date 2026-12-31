@@ -10,6 +10,7 @@ export interface ScrobbleTrack extends NowPlayingTrack {
 }
 
 export interface ScrobbleClient<N, S> {
+  name: string
   nowPlaying(track: NowPlayingTrack): Promise<N>
   scrobble(track: ScrobbleTrack): Promise<S>
 }

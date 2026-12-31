@@ -1,5 +1,6 @@
 import pino from "pino"
 import type { Logger } from "pino"
+import { Subscription } from "rxjs"
 import type { Configuration } from "./configuration.ts"
 import { createLastFmApi, createLastFmScrobbleClient } from "./lastFm.ts"
 import { createListenBrainzClient } from "./listenBrainz.ts"
@@ -8,24 +9,22 @@ import { createScrobbler } from "./scrobbler.ts"
 import { loadSessionToken } from "./session.ts"
 import type { MaybeUnknown } from "./util.ts"
 
-export const createScrobbleClient = async (
-  config: Configuration,
-  logger: Logger,
-): Promise<ScrobbleClient<MaybeUnknown<unknown>, MaybeUnknown<unknown>>> => {
-  if (config.scrobble.service === "listenbrainz") {
-    return createListenBrainzClient({
-      url: config.scrobble.url,
-      token: config.scrobble.token,
-      logger: logger.child({ component: "listenBrainz" }),
-    })
-  }
+type AnyScrobbleClient = ScrobbleClient<
+  MaybeUnknown<unknown>,
+  MaybeUnknown<unknown>
+>
 
+const createLastFmClient = async (
+  { apiKey, apiSecret }: NonNullable<Configuration["scrobble"]["lastFm"]>,
+  sessionFilePath: string,
+  logger: Logger,
+): Promise<AnyScrobbleClient> => {
   const lastFm = createLastFmApi({
-    apiKey: config.scrobble.apiKey,
-    apiSecret: config.scrobble.apiSecret,
+    apiKey,
+    apiSecret,
     logger: logger.child({ component: "lastFm" }),
   })
-  const sessionToken = await loadSessionToken(config.session.filePath)
+  const sessionToken = await loadSessionToken(sessionFilePath)
 
   if (!sessionToken) {
     const errorMsg = "Unable to obtain session!"
@@ -34,6 +33,30 @@ export const createScrobbleClient = async (
   }
 
   return createLastFmScrobbleClient(lastFm, sessionToken)
+}
+
+export const createScrobbleClients = async (
+  config: Configuration,
+  logger: Logger,
+): Promise<AnyScrobbleClient[]> => {
+  const { lastFm, listenBrainz } = config.scrobble
+  const clients: AnyScrobbleClient[] = []
+
+  if (lastFm) {
+    clients.push(
+      await createLastFmClient(lastFm, config.session.filePath, logger),
+    )
+  }
+  if (listenBrainz) {
+    clients.push(
+      createListenBrainzClient({
+        ...listenBrainz,
+        logger: logger.child({ component: "listenBrainz" }),
+      }),
+    )
+  }
+
+  return clients
 }
 
 export const createApp = async (config: Configuration) => {
@@ -49,35 +72,46 @@ export const createApp = async (config: Configuration) => {
     ),
   )
 
-  const { updatedNowPlayingTrack, scrobbledTrack } = await createScrobbler({
+  const outputs = await createScrobbler({
     config,
     logger,
-    client: await createScrobbleClient(config, logger),
+    clients: await createScrobbleClients(config, logger),
   })
 
-  const subscriptions = updatedNowPlayingTrack.subscribe((response) => {
-    switch (response.type) {
-      case "error":
-        logger.error(response.error, response.message)
-        return
-      case "success":
-        logger.info(response.result.value, "Updated now playing track")
-        return
-    }
-  })
+  const subscriptions = new Subscription()
 
-  subscriptions.add(
-    scrobbledTrack.subscribe((response) => {
-      switch (response.type) {
-        case "error":
-          logger.error(response.error, response.message)
-          return
-        case "success":
-          logger.info(response.result.value, "Scrobbled track")
-          return
-      }
-    }),
-  )
+  for (const { service, updatedNowPlayingTrack, scrobbledTrack } of outputs) {
+    const serviceLogger = logger.child({ service })
+
+    subscriptions.add(
+      updatedNowPlayingTrack.subscribe((response) => {
+        switch (response.type) {
+          case "error":
+            serviceLogger.error(response.error, response.message)
+            return
+          case "success":
+            serviceLogger.info(
+              response.result.value,
+              "Updated now playing track",
+            )
+            return
+        }
+      }),
+    )
+
+    subscriptions.add(
+      scrobbledTrack.subscribe((response) => {
+        switch (response.type) {
+          case "error":
+            serviceLogger.error(response.error, response.message)
+            return
+          case "success":
+            serviceLogger.info(response.result.value, "Scrobbled track")
+            return
+        }
+      }),
+    )
+  }
 
   return subscriptions
 }

@@ -20,10 +20,11 @@ import type { Player } from "./bluOs/serviceDiscovery.ts"
 export interface ScrobblerDeps<N, S> {
   config: Configuration
   logger: Logger
-  client: ScrobbleClient<N, S>
+  clients: ScrobbleClient<N, S>[]
 }
 
 export interface ScrobblerOutput<N, S> {
+  service: string
   updatedNowPlayingTrack: Observable<UpdateNowPlayingResult<N>>
   scrobbledTrack: Observable<SubmitScrobbleResult<S>>
 }
@@ -80,8 +81,8 @@ const updatePlayerState = (
 export const createScrobbler = async <N, S>({
   config,
   logger,
-  client,
-}: ScrobblerDeps<N, S>): Promise<ScrobblerOutput<N, S>> => {
+  clients,
+}: ScrobblerDeps<N, S>): Promise<ScrobblerOutput<N, S>[]> => {
   const playersObservable = config.players
     ? of(config.players)
     : config.bluOs
@@ -119,8 +120,16 @@ export const createScrobbler = async <N, S>({
       share(),
     )
 
-  return {
-    updatedNowPlayingTrack: updateNowPlaying(logger, client, logicalUnitTracks),
-    scrobbledTrack: scrobbleTrack(logger, client, logicalUnitTracks),
-  }
+  return clients.map((client) => {
+    const serviceLogger = logger.child({ service: client.name })
+    return {
+      service: client.name,
+      updatedNowPlayingTrack: updateNowPlaying(
+        serviceLogger,
+        client,
+        logicalUnitTracks,
+      ),
+      scrobbledTrack: scrobbleTrack(serviceLogger, client, logicalUnitTracks),
+    }
+  })
 }

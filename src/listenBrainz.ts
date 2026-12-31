@@ -67,6 +67,7 @@ const nowPlaying = (
 export const createListenBrainzClient = (
   config: ListenBrainzConfig,
 ): ScrobbleClient<ListenBrainzResult, ListenBrainzResult> => ({
+  name: "listenbrainz",
   nowPlaying: (track) => nowPlaying(config, track),
   scrobble: (track) => scrobbleTrack(config, track),
 })

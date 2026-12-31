@@ -216,11 +216,7 @@ describe("Multiple Player Scrobbler", () => {
 
     const config: Configuration = {
       log: { level: "debug", destination: { type: "stdout" } },
-      scrobble: {
-        service: "lastfm",
-        apiKey: "api-key",
-        apiSecret: "api-secret",
-      },
+      scrobble: { lastFm: { apiKey: "api-key", apiSecret: "api-secret" } },
       session: {
         filePath: path.join(
           import.meta.dirname,
@@ -232,18 +228,21 @@ describe("Multiple Player Scrobbler", () => {
     }
 
     const logger = pino({ level: "debug" })
-    const { updatedNowPlayingTrack, scrobbledTrack } = await createScrobbler({
+    const [output] = await createScrobbler({
       config,
       logger,
-      client: createLastFmScrobbleClient(
-        createLastFmApi({
-          apiKey: "api-key",
-          apiSecret: "api-secret",
-          logger,
-        }),
-        "SESSIONTOKEN",
-      ),
+      clients: [
+        createLastFmScrobbleClient(
+          createLastFmApi({
+            apiKey: "api-key",
+            apiSecret: "api-secret",
+            logger,
+          }),
+          "SESSIONTOKEN",
+        ),
+      ],
     })
+    const { updatedNowPlayingTrack, scrobbledTrack } = output!
 
     await Promise.all([
       assertObservableResults(updatedNowPlayingTrack, [

@@ -235,6 +235,7 @@ export const createLastFmScrobbleClient = (
   MaybeUnknown<NowPlayingResponse>,
   MaybeUnknown<ScrobblesResponse>
 > => ({
+  name: "lastfm",
   nowPlaying: (track) => api.nowPlaying(sessionKey, track),
   scrobble: (track) => api.scrobbleTrack(sessionKey, track),
 })

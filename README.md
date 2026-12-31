@@ -20,7 +20,7 @@ blu-hawaii supports configuration with the following environment variables:
 - `LOG_DEST` path to a logfile or `stdout` for, you know, standard out
 - `BLUOS_IP` IP address of your BluOS player (optional if not using service discovery)
 - `BLUOS_PORT` Port where BluOS Custom Integration API resides, this is usually `11000` (optional if not using service discovery)
-- `SCROBBLE_SERVICE` Where to scrobble: `lastfm` (default) or `listenbrainz`
+- `SCROBBLE_SERVICES` Where to scrobble: `lastfm` (default), `listenbrainz`, or both as `lastfm,listenbrainz`
 - `LAST_FM_API_KEY` Your Last.fm API key (only when scrobbling to Last.fm)
 - `LAST_FM_API_SECRET` Your Last.fm API secret (only when scrobbling to Last.fm)
 - `SESSION_FILE_PATH` Path to file where blu-hawaii should store the Last.fm session token in a file
@@ -31,7 +31,9 @@ You can also use a `.env` file. See [configuration.ts](src/configuration.ts) for
 
 ### ListenBrainz
 
-To scrobble to ListenBrainz instead of Last.fm, set `SCROBBLE_SERVICE=listenbrainz` and set `LISTENBRAINZ_TOKEN` to the user token shown on your [ListenBrainz settings page](https://listenbrainz.org/settings/). No login step is needed, and the Last.fm variables can be left out.
+To scrobble to ListenBrainz instead of Last.fm, set `SCROBBLE_SERVICES=listenbrainz` and set `LISTENBRAINZ_TOKEN` to the user token shown on your [ListenBrainz settings page](https://listenbrainz.org/settings/). No login step is needed, and the Last.fm variables can be left out.
+
+To scrobble to both, set `SCROBBLE_SERVICES=lastfm,listenbrainz` along with the variables of each service. Every track is sent to each service separately, so a failure at one does not affect the other. If your ListenBrainz account imports listens from Last.fm, turn that off first, or you will get duplicates.
 
 `LISTENBRAINZ_URL` lets you point blu-hawaii at another server that implements the ListenBrainz `submit-listens` API, such as [Koito](https://github.com/gabehf/Koito) or the ListenBrainz endpoint of [multi-scrobbler](https://github.com/FoxxMD/multi-scrobbler). These should be compatible in principle, but only ListenBrainz itself has been tested. The URL must include the API version path, which is `/1` on ListenBrainz.
 
@@ -78,7 +80,7 @@ or
 sudo docker run -it  --network=host -v /volume1/docker/blu-hawaii:/home/blu-hawaii -v /volume1/docker/bh-logs:/var/log/blu-hawaii -e LAST_FM_API_KEY=xxx -e LAST_FM_API_SECRET=yyy docker.io/jliuhtonen/blu-hawaii:latest
 ````
 
-For ListenBrainz, replace the two `LAST_FM_*` variables with `-e SCROBBLE_SERVICE=listenbrainz -e LISTENBRAINZ_TOKEN=xxx`.
+For ListenBrainz, replace the two `LAST_FM_*` variables with `-e SCROBBLE_SERVICES=listenbrainz -e LISTENBRAINZ_TOKEN=xxx`. To scrobble to both, keep them and add `-e SCROBBLE_SERVICES=lastfm,listenbrainz -e LISTENBRAINZ_TOKEN=xxx`.
 
 _Note that this uses the host network mode to be able to receive UDP broadcast traffic needed for LSDP discovery! You might want to disable service discovery and specify IP and port instead in some settings._
 
